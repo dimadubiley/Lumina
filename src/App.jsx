@@ -1,30 +1,27 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Zap, 
-  Droplet, 
-  Cpu, 
-  Users, 
-  Search, 
-  MapPin, 
-  QrCode, 
-  WifiOff, 
-  Wifi, 
-  Clock, 
-  User, 
-  CheckCircle2, 
-  X, 
-  Navigation, 
-  Sparkles, 
-  Radio, 
-  Building2, 
-  Check, 
-  Compass, 
-  ArrowUpRight, 
-  Power,
+import React, { useState, useRef } from 'react';
+import MapView from './MapView';
+import {
+  Zap,
+  Droplet,
+  Cpu,
+  Users,
+  Search,
+  MapPin,
+  QrCode,
+  WifiOff,
+  Wifi,
+  Clock,
+  User,
+  CheckCircle2,
+  X,
+  Navigation,
+  Sparkles,
+  Radio,
+  Check,
+  Compass,
   Smartphone,
   Maximize2,
   Bookmark,
-  ShieldCheck,
   CreditCard,
   PlusCircle,
   LogOut,
@@ -33,7 +30,10 @@ import {
   Crown
 } from 'lucide-react';
 
-// Bioluminescent Forest Color Palette Venues (Ukrainian Localization)
+// Центр карты (Одеса)
+const CENTER = [46.4825, 30.7326];
+
+// Заклади. Замість x/y тепер pos: [широта, довгота]
 const INITIAL_VENUES = [
   {
     id: 1,
@@ -41,8 +41,7 @@ const INITIAL_VENUES = [
     category: "Преміум Коворкінг",
     address: "вул. Катерининська, 12",
     dist: "250 м",
-    x: 48,
-    y: 36,
+    pos: [46.4843, 30.7380],
     hasPower: true,
     powerSource: "Дизель-генератор 120 кВт",
     hasWater: true,
@@ -64,8 +63,7 @@ const INITIAL_VENUES = [
     category: "Спешелті Кава & Енергія",
     address: "вул. Дерибасівська, 8",
     dist: "380 м",
-    x: 28,
-    y: 52,
+    pos: [46.4846, 30.7326],
     hasPower: true,
     powerSource: "EcoFlow Pro Max x3",
     hasWater: true,
@@ -87,8 +85,7 @@ const INITIAL_VENUES = [
     category: "Лаунж & Робочий Простір",
     address: "Приморський бульвар, 1",
     dist: "700 м",
-    x: 72,
-    y: 62,
+    pos: [46.4893, 30.7416],
     hasPower: true,
     powerSource: "Міська центральна лінія",
     hasWater: true,
@@ -110,8 +107,7 @@ const INITIAL_VENUES = [
     category: "Креативний Хаб",
     address: "вул. Пушкінська, 34",
     dist: "1.1 км",
-    x: 20,
-    y: 26,
+    pos: [46.4780, 30.7370],
     hasPower: false,
     powerSource: "Знеструмлено (Зарядка до 17:00)",
     hasWater: true,
@@ -133,8 +129,7 @@ const INITIAL_VENUES = [
     category: "Громадський Еко-Хаб",
     address: "Соборна площа, 3",
     dist: "550 м",
-    x: 62,
-    y: 28,
+    pos: [46.4777, 30.7377],
     hasPower: true,
     powerSource: "Промисловий Генератор 250 кВт",
     hasWater: true,
@@ -160,6 +155,10 @@ export default function App() {
   const [isOffline, setIsOffline] = useState(false);
   const [isMobileFrame, setIsMobileFrame] = useState(true);
 
+  // Карта (MapView отдаёт методы flyTo / getCenter через ref)
+  const mapRef = useRef(null);
+  const [userPos, setUserPos] = useState(CENTER);
+
   // User Auth & Role State
   const [userState, setUserState] = useState({
     isLoggedIn: false,
@@ -183,7 +182,7 @@ export default function App() {
   const [showAddVenueModal, setShowAddVenueModal] = useState(false);
   const [showCardModal, setShowCardModal] = useState(false);
   const [cardInput, setCardInput] = useState('');
-  
+
   // Form for New Venue
   const [newVenueForm, setNewVenueForm] = useState({
     name: '',
@@ -236,6 +235,23 @@ export default function App() {
       code: "00F-5D4"
     }
   ]);
+
+  // ====== КАРТА ======
+
+  const handleLocate = () => {
+    if (!navigator.geolocation) {
+      mapRef.current?.flyTo(userPos, 16);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        const pos = [p.coords.latitude, p.coords.longitude];
+        setUserPos(pos);
+        mapRef.current?.flyTo(pos, 16);
+      },
+      () => mapRef.current?.flyTo(userPos, 16) // якщо геопозицію не дозволили
+    );
+  };
 
   const toggleFilter = (key) => {
     setFilters(prev => ({ ...prev, [key]: !prev[key] }));
@@ -315,14 +331,21 @@ export default function App() {
   // Register New Venue
   const handleCreateVenue = (e) => {
     e.preventDefault();
+
+    // Новий заклад з'являється біля поточного центру карти
+    const c = mapRef.current?.getCenter() ?? { lat: CENTER[0], lng: CENTER[1] };
+    const newPos = [
+      c.lat + (Math.random() - 0.5) * 0.006,
+      c.lng + (Math.random() - 0.5) * 0.006
+    ];
+
     const createdVenue = {
       id: Date.now(),
       name: newVenueForm.name || "Новий Заклад Lumina",
       category: newVenueForm.category,
       address: newVenueForm.address || "вул. Центральна, 1",
       dist: "100 м",
-      x: 50 + Math.floor(Math.random() * 20 - 10),
-      y: 40 + Math.floor(Math.random() * 20 - 10),
+      pos: newPos,
       hasPower: newVenueForm.hasPower,
       powerSource: newVenueForm.powerSource,
       hasWater: newVenueForm.hasWater,
@@ -360,7 +383,7 @@ export default function App() {
       alert("Ви досягли ліміту 3 безкоштовних бронювань на тиждень! Оформіть Lumina PRO у профілі для безлімітного доступу.");
       return;
     }
-    
+
     const randomPassCode = `${Math.floor(100 + Math.random() * 899)}-${Math.floor(100 + Math.random() * 899)}`;
     const newBooking = {
       id: `LUM-${Math.floor(1000 + Math.random() * 9000)}-Z`,
@@ -369,8 +392,8 @@ export default function App() {
       date: "Сьогодні",
       time: `${selectedBookingTime} (${selectedDuration})`,
       seats: bookedSeatsCount,
-      payment: paymentMethod === 'online' 
-        ? `Онлайн (${userState.linkedCard || 'Apple Pay'})` 
+      payment: paymentMethod === 'online'
+        ? `Онлайн (${userState.linkedCard || 'Apple Pay'})`
         : "Готівкою в закладі",
       qrData: `LUMINA-PASS-${selectedVenue.id}-${Date.now()}`,
       status: "Підтверджено",
@@ -379,8 +402,8 @@ export default function App() {
       code: randomPassCode
     };
 
-    setVenues(prev => prev.map(v => 
-      v.id === selectedVenue.id 
+    setVenues(prev => prev.map(v =>
+      v.id === selectedVenue.id
         ? { ...v, availableSeats: Math.max(0, v.availableSeats - bookedSeatsCount) }
         : v
     ));
@@ -392,26 +415,6 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#070B12] text-slate-100 flex flex-col items-center justify-center p-0 sm:p-4 font-sans selection:bg-[#00F5D4] selection:text-slate-950">
       <style>{`
-        @keyframes fireflyPulse {
-          0%, 100% { opacity: 0.3; transform: scale(0.9); }
-          50% { opacity: 0.95; transform: scale(1.15); filter: drop-shadow(0 0 12px #00F5D4); }
-        }
-        @keyframes amberGlow {
-          0%, 100% { opacity: 0.4; filter: drop-shadow(0 0 6px #F59E0B); }
-          50% { opacity: 1; filter: drop-shadow(0 0 18px #FBBF24); }
-        }
-        @keyframes magentaPulse {
-          0%, 100% { opacity: 0.5; filter: drop-shadow(0 0 8px #C084FC); }
-          50% { opacity: 1; filter: drop-shadow(0 0 20px #E879F9); }
-        }
-        @keyframes radarSweep {
-          0% { transform: rotate(0deg); }
-          100% { transform: rotate(360deg); }
-        }
-        .animate-firefly { animation: fireflyPulse 3s infinite ease-in-out; }
-        .animate-amber-glow { animation: amberGlow 2.5s infinite ease-in-out; }
-        .animate-magenta-glow { animation: magentaPulse 3.5s infinite ease-in-out; }
-        .animate-radar { animation: radarSweep 10s linear infinite; transform-origin: 50% 45%; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
       `}</style>
@@ -601,143 +604,23 @@ export default function App() {
 
         {/* MAIN DISPLAY CANVAS */}
         <div className="flex-1 relative overflow-hidden bg-[#070B12]">
-          {/* TAB 1: MAP */}
+          {/* TAB 1: MAP (справжня векторна карта MapLibre) */}
           {activeTab === 'map' && (
-            <div className="w-full h-full relative select-none overflow-hidden">
-              <div
-                className="absolute inset-0 bg-[#070B12] transition-all duration-700"
-                style={{
-                  backgroundImage: `
-                    radial-gradient(circle at 50% 40%, rgba(0, 245, 212, 0.08) 0%, rgba(168, 85, 247, 0.05) 50%, rgba(7, 11, 18, 1) 90%),
-                    linear-gradient(to right, rgba(0, 245, 212, 0.03) 1px, transparent 1px),
-                    linear-gradient(to bottom, rgba(168, 85, 247, 0.03) 1px, transparent 1px)
-                  `,
-                  backgroundSize: '100% 100%, 40px 40px, 40px 40px'
-                }}
-              >
-                <div className="absolute top-1/4 left-1/4 w-2 h-2 rounded-full bg-[#00F5D4] blur-xs animate-firefly" />
-                <div className="absolute top-1/2 right-1/3 w-3 h-3 rounded-full bg-[#FBBF24] blur-xs animate-amber-glow" />
-                <div className="absolute bottom-1/3 left-1/5 w-2.5 h-2.5 rounded-full bg-[#E879F9] blur-xs animate-magenta-glow" />
-                <div className="absolute top-20 right-10 w-2 h-2 rounded-full bg-[#00F5D4] blur-xs animate-firefly" style={{ animationDelay: '1s' }} />
-                <div className="absolute bottom-20 right-20 w-3 h-3 rounded-full bg-[#C084FC] blur-xs animate-magenta-glow" style={{ animationDelay: '1.5s' }} />
-
-                <svg className="absolute inset-0 w-full h-full pointer-events-none">
-                  <path d="M -50 180 Q 140 260 220 420 T 480 750" stroke="#1E2E48" strokeWidth="36" fill="none" />
-                  <path
-                    d="M -50 180 Q 140 260 220 420 T 480 750"
-                    stroke="url(#riverGlow)"
-                    strokeWidth="12"
-                    fill="none"
-                    opacity="0.75"
-                    filter="drop-shadow(0 0 10px #00F5D4)"
-                  />
-                  <path d="M 0 540 Q 220 320 440 380" stroke="#141F32" strokeWidth="20" fill="none" />
-                  <path
-                    d="M 0 540 Q 220 320 440 380"
-                    stroke="#C084FC"
-                    strokeWidth="2"
-                    strokeDasharray="6 8"
-                    fill="none"
-                    opacity="0.6"
-                    filter="drop-shadow(0 0 8px #A855F7)"
-                  />
-                  <g className="animate-radar">
-                    <line x1="50%" y1="45%" x2="50%" y2="5%" stroke="url(#radarGrad)" strokeWidth="2" opacity="0.4" />
-                    <circle cx="50%" cy="45%" r="140" stroke="#00F5D4" strokeWidth="1" strokeDasharray="4 6" opacity="0.15" fill="none" />
-                  </g>
-                  {isOffline && (
-                    <path
-                      d="M 210 435 L 195 240 L 90 220"
-                      stroke="#FBBF24"
-                      strokeWidth="4"
-                      strokeDasharray="8 4"
-                      fill="none"
-                      className="animate-pulse"
-                      filter="drop-shadow(0 0 8px #F59E0B)"
-                    />
-                  )}
-                  <defs>
-                    <linearGradient id="riverGlow" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#00F5D4" />
-                      <stop offset="50%" stopColor="#38BDF8" />
-                      <stop offset="100%" stopColor="#A855F7" />
-                    </linearGradient>
-                    <linearGradient id="radarGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                      <stop offset="0%" stopColor="#00F5D4" stopOpacity="1" />
-                      <stop offset="100%" stopColor="#00F5D4" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
-                </svg>
-
-                {/* Current User Location */}
-                <div className="absolute top-[45%] left-[50%] -translate-x-1/2 -translate-y-1/2 pointer-events-none z-10">
-                  <div className="w-12 h-12 rounded-full bg-[#00F5D4]/20 animate-ping absolute -inset-2" />
-                  <div className="w-8 h-8 rounded-full bg-[#00F5D4]/30 border-2 border-[#00F5D4] flex items-center justify-center backdrop-blur-sm shadow-[0_0_25px_rgba(0,245,212,0.6)]">
-                    <div className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
-                  </div>
-                </div>
-
-                {/* Venue Pins */}
-                {filteredVenues.map((venue) => {
-                  const isSelected = selectedVenue?.id === venue.id;
-                  const hasSeats = venue.availableSeats > 0;
-
-                  return (
-                    <div
-                      key={venue.id}
-                      onClick={() => setSelectedVenue(venue)}
-                      style={{ top: `${venue.y}%`, left: `${venue.x}%` }}
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-all duration-300 z-20 ${
-                        isSelected ? 'scale-125 z-30' : 'hover:scale-110'
-                      }`}
-                    >
-                      <div className="relative flex flex-col items-center group">
-                        <div
-                          className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold flex items-center gap-1 shadow-2xl border backdrop-blur-md transition-all ${
-                            venue.hasPower
-                              ? 'bg-[#0E1726]/90 text-[#00F5D4] border-[#00F5D4]/60 shadow-[0_0_12px_rgba(0,245,212,0.3)]'
-                              : 'bg-[#0E1726]/90 text-slate-500 border-slate-800'
-                          }`}
-                        >
-                          <Zap size={9} className={venue.hasPower ? "fill-[#00F5D4] text-[#00F5D4]" : "text-slate-600"} />
-                          <span className={hasSeats ? "text-[#00F5D4] font-mono" : "text-rose-400 font-mono"}>
-                            {hasSeats ? `${venue.availableSeats} місць` : 'Зайнято'}
-                          </span>
-                        </div>
-
-                        <div
-                          className={`w-9 h-9 mt-1 rounded-2xl rotate-45 flex items-center justify-center border-2 transition-all shadow-xl ${
-                            isSelected
-                              ? 'bg-gradient-to-tr from-[#00F5D4] to-[#38BDF8] border-white text-slate-950 shadow-[0_0_30px_rgba(0,245,212,0.8)]'
-                              : venue.hasPower
-                                ? 'bg-[#0B131E] border-[#FBBF24] text-[#FBBF24] shadow-[0_0_18px_rgba(245,158,11,0.35)]'
-                                : 'bg-[#0B131E] border-slate-800 text-slate-600'
-                          }`}
-                        >
-                          <div className="-rotate-45">
-                            {venue.isPromoted ? (
-                              <Sparkles size={15} className={isSelected ? "text-slate-950" : "text-[#FDE047]"} />
-                            ) : (
-                              <Cpu size={14} />
-                            )}
-                          </div>
-                        </div>
-
-                        {venue.isPromoted && !isSelected && (
-                          <div className="absolute -bottom-1 bg-[#FDE047] text-slate-950 text-[8px] font-black px-1 rounded-sm uppercase tracking-tighter shadow-md">
-                            VIP
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+            <div className="w-full h-full relative overflow-hidden">
+              <MapView
+                ref={mapRef}
+                center={CENTER}
+                venues={filteredVenues}
+                selectedVenue={selectedVenue}
+                onSelectVenue={setSelectedVenue}
+                userPos={userPos}
+                isOffline={isOffline}
+              />
 
               {/* Floating Map Controls */}
               <div className="absolute right-3.5 top-4 flex flex-col gap-2.5 z-20">
                 <button
-                  onClick={() => setSelectedVenue(venues[0])}
+                  onClick={handleLocate}
                   className="w-10 h-10 rounded-2xl bg-[#0E1726]/90 border border-[#1E2E48] text-[#00F5D4] flex items-center justify-center shadow-xl backdrop-blur-md active:scale-95 transition-all hover:bg-slate-800 cursor-pointer"
                   title="Моє місцезнаходження"
                 >
@@ -748,6 +631,8 @@ export default function App() {
                     setVenues(INITIAL_VENUES);
                     setFilters({ power: false, generator: false, water: false, seatsOnly: false, vip: false });
                     setSearchQuery('');
+                    setSelectedVenue(null);
+                    mapRef.current?.flyTo(CENTER, 15);
                   }}
                   className="w-10 h-10 rounded-2xl bg-[#0E1726]/90 border border-[#1E2E48] text-slate-300 flex items-center justify-center shadow-xl backdrop-blur-md active:scale-95 transition-all hover:bg-slate-800 cursor-pointer"
                   title="Скинути фільтри та оновити"
@@ -908,7 +793,7 @@ export default function App() {
           {/* TAB 3: PROFILE & REGISTRATION & ROLE MANAGEMENT */}
           {activeTab === 'profile' && (
             <div className="p-4 h-full overflow-y-auto space-y-4">
-              
+
               {/* Logged Out View */}
               {!userState.isLoggedIn ? (
                 <div className="bg-[#0E1726] border border-[#1E2E48] rounded-3xl p-5 text-center space-y-4 shadow-2xl">
@@ -926,13 +811,13 @@ export default function App() {
                   </div>
 
                   <div className="flex gap-2">
-                    <button 
+                    <button
                       onClick={() => { setAuthMode('login'); setShowAuthModal(true); }}
                       className="flex-1 py-3 bg-[#141F32] hover:bg-slate-800 border border-[#1E2E48] rounded-xl text-xs font-bold text-slate-200"
                     >
                       Увійти
                     </button>
-                    <button 
+                    <button
                       onClick={() => { setAuthMode('register'); setShowAuthModal(true); }}
                       className="flex-1 py-3 bg-gradient-to-r from-[#00F5D4] to-[#2DD4BF] text-slate-950 rounded-xl text-xs font-extrabold shadow-lg shadow-[#00F5D4]/20"
                     >
@@ -943,7 +828,7 @@ export default function App() {
               ) : (
                 /* LOGGED IN USER PROFILE */
                 <div className="space-y-4">
-                  
+
                   {/* Account Header */}
                   <div className="bg-[#0E1726] border border-[#1E2E48] rounded-2xl p-4 flex items-center justify-between">
                     <div className="flex items-center gap-3">
@@ -966,7 +851,7 @@ export default function App() {
                       </div>
                     </div>
 
-                    <button 
+                    <button
                       onClick={() => setUserState({ ...userState, isLoggedIn: false })}
                       className="p-2 text-slate-400 hover:text-rose-400 transition-colors"
                       title="Вийти"
@@ -978,7 +863,7 @@ export default function App() {
                   {/* REGULAR USER PROFILE CONTENT */}
                   {userState.role === 'user' && (
                     <div className="space-y-4">
-                      
+
                       {/* Subscription Cards & Status */}
                       <div className="bg-[#0E1726] border border-[#1E2E48] rounded-2xl p-4 space-y-3">
                         <div className="flex justify-between items-center">
@@ -999,7 +884,7 @@ export default function App() {
                             <p className="text-[10px] text-slate-400">
                               Безлімітні бронювання, пріоритет у черзі, офлайн-карти та сповіщення про увімкнення світла.
                             </p>
-                            <button 
+                            <button
                               onClick={() => setUserState(prev => ({ ...prev, isPro: true }))}
                               className="w-full py-2 bg-gradient-to-r from-[#00F5D4] to-[#2DD4BF] text-slate-950 font-extrabold text-xs rounded-lg shadow-md shadow-[#00F5D4]/20 mt-1"
                             >
@@ -1028,7 +913,7 @@ export default function App() {
                             <span className="text-[10px] text-[#00F5D4] font-bold">Прив'язано</span>
                           </div>
                         ) : (
-                          <button 
+                          <button
                             onClick={() => setShowCardModal(true)}
                             className="w-full py-2.5 bg-[#141F32] hover:bg-slate-800 border border-[#1E2E48] rounded-xl text-xs font-bold text-slate-200 flex items-center justify-center gap-2"
                           >
@@ -1042,9 +927,9 @@ export default function App() {
                   {/* OWNER PROFILE CONTENT */}
                   {userState.role === 'owner' && (
                     <div className="space-y-4">
-                      
+
                       {/* Register New Venue Button */}
-                      <button 
+                      <button
                         onClick={() => setShowAddVenueModal(true)}
                         className="w-full py-3.5 bg-gradient-to-r from-[#FBBF24] to-[#F59E0B] text-slate-950 font-extrabold text-xs rounded-2xl shadow-xl shadow-[#FBBF24]/20 flex items-center justify-center gap-2"
                       >
@@ -1067,7 +952,7 @@ export default function App() {
                         </p>
 
                         {!userState.isVipBusiness ? (
-                          <button 
+                          <button
                             onClick={() => {
                               setUserState(prev => ({ ...prev, isVipBusiness: true }));
                               setVenues(prev => prev.map(v => ({ ...v, isPromoted: true })));
@@ -1104,7 +989,7 @@ export default function App() {
 
                             {/* Control Toggles */}
                             <div className="grid grid-cols-3 gap-1.5 pt-1">
-                              <button 
+                              <button
                                 onClick={() => toggleOwnerPower(v.id)}
                                 className={`p-2 rounded-xl border text-[10px] font-bold flex items-center justify-between ${
                                   v.hasPower ? 'bg-[#00F5D4]/20 border-[#00F5D4] text-[#00F5D4]' : 'bg-[#070B12] border-[#1E2E48] text-slate-500'
@@ -1113,7 +998,7 @@ export default function App() {
                                 <Zap size={12} /> {v.hasPower ? 'Світло Є' : 'Немає'}
                               </button>
 
-                              <button 
+                              <button
                                 onClick={() => toggleOwnerWater(v.id)}
                                 className={`p-2 rounded-xl border text-[10px] font-bold flex items-center justify-between ${
                                   v.hasWater ? 'bg-[#A855F7]/20 border-[#A855F7] text-[#C084FC]' : 'bg-[#070B12] border-[#1E2E48] text-slate-500'
@@ -1180,7 +1065,7 @@ export default function App() {
         {showAuthModal && (
           <div className="absolute inset-0 bg-[#070B12]/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
             <div className="bg-[#0E1726] border border-[#1E2E48] rounded-[28px] w-full max-w-xs p-5 space-y-4 shadow-2xl relative">
-              <button 
+              <button
                 onClick={() => setShowAuthModal(false)}
                 className="absolute right-4 top-4 text-slate-400 hover:text-white"
               >
@@ -1192,7 +1077,7 @@ export default function App() {
               </h3>
 
               <form onSubmit={handleAuthSubmit} className="space-y-3 text-xs">
-                
+
                 <div>
                   <label className="text-[10px] text-slate-400 font-semibold block mb-1">Тип акаунту:</label>
                   <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#070B12] rounded-xl border border-[#1E2E48]">
@@ -1219,7 +1104,7 @@ export default function App() {
 
                 <div>
                   <label className="text-[10px] text-slate-400 block mb-1">Ім'я:</label>
-                  <input 
+                  <input
                     type="text"
                     required
                     placeholder="Ваше ім'я"
@@ -1231,7 +1116,7 @@ export default function App() {
 
                 <div>
                   <label className="text-[10px] text-slate-400 block mb-1">Email:</label>
-                  <input 
+                  <input
                     type="email"
                     required
                     placeholder="email@example.com"
@@ -1241,7 +1126,7 @@ export default function App() {
                   />
                 </div>
 
-                <button 
+                <button
                   type="submit"
                   className="w-full py-3 bg-gradient-to-r from-[#00F5D4] to-[#2DD4BF] text-slate-950 font-extrabold rounded-xl shadow-lg mt-2"
                 >
@@ -1256,7 +1141,7 @@ export default function App() {
         {showAddVenueModal && (
           <div className="absolute inset-0 bg-[#070B12]/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
             <div className="bg-[#0E1726] border border-[#1E2E48] rounded-[28px] w-full max-w-xs p-5 space-y-3 shadow-2xl relative max-h-[85vh] overflow-y-auto">
-              <button 
+              <button
                 onClick={() => setShowAddVenueModal(false)}
                 className="absolute right-4 top-4 text-slate-400 hover:text-white"
               >
@@ -1268,7 +1153,7 @@ export default function App() {
               <form onSubmit={handleCreateVenue} className="space-y-2.5 text-xs">
                 <div>
                   <label className="text-[10px] text-slate-400 block mb-0.5">Назва закладу:</label>
-                  <input 
+                  <input
                     type="text" required placeholder="Наприклад: Cyber Cafe 24/7"
                     value={newVenueForm.name}
                     onChange={(e) => setNewVenueForm({ ...newVenueForm, name: e.target.value })}
@@ -1278,7 +1163,7 @@ export default function App() {
 
                 <div>
                   <label className="text-[10px] text-slate-400 block mb-0.5">Адреса:</label>
-                  <input 
+                  <input
                     type="text" required placeholder="вул. Дерибасівська, 1"
                     value={newVenueForm.address}
                     onChange={(e) => setNewVenueForm({ ...newVenueForm, address: e.target.value })}
@@ -1288,7 +1173,7 @@ export default function App() {
 
                 <div>
                   <label className="text-[10px] text-slate-400 block mb-0.5">Кількість місць:</label>
-                  <input 
+                  <input
                     type="number" required placeholder="20"
                     value={newVenueForm.totalSeats}
                     onChange={(e) => setNewVenueForm({ ...newVenueForm, totalSeats: e.target.value })}
@@ -1319,7 +1204,7 @@ export default function App() {
                   </button>
                 </div>
 
-                <button 
+                <button
                   type="submit"
                   className="w-full py-2.5 bg-gradient-to-r from-[#FBBF24] to-[#F59E0B] text-slate-950 font-extrabold rounded-xl shadow-lg mt-2"
                 >
@@ -1343,7 +1228,7 @@ export default function App() {
               <form onSubmit={handleSaveCard} className="space-y-3 text-xs">
                 <div>
                   <label className="text-[10px] text-slate-400 block mb-1">Номер картки:</label>
-                  <input 
+                  <input
                     type="text" required placeholder="4441 •••• •••• 4821"
                     maxLength={19}
                     value={cardInput}
@@ -1352,7 +1237,7 @@ export default function App() {
                   />
                 </div>
 
-                <button 
+                <button
                   type="submit"
                   className="w-full py-2.5 bg-gradient-to-r from-[#00F5D4] to-[#2DD4BF] text-slate-950 font-extrabold rounded-xl shadow-lg"
                 >
@@ -1367,7 +1252,7 @@ export default function App() {
         {isBookingModalOpen && selectedVenue && (
           <div className="absolute inset-0 bg-[#070B12]/85 backdrop-blur-md z-50 flex items-end sm:items-center justify-center p-3">
             <div className="bg-[#0E1726] border border-[#1E2E48] rounded-[32px] w-full max-w-sm p-5 space-y-4 shadow-2xl relative">
-              <button 
+              <button
                 onClick={() => { setIsBookingModalOpen(false); setBookingConfirmed(null); setBookingStep(1); }}
                 className="absolute right-4 top-4 text-slate-400 hover:text-white p-1 rounded-full bg-[#070B12]"
               >
@@ -1561,7 +1446,6 @@ export default function App() {
             )}
           </button>
 
-          {/* Restructured Profile Button */}
           <button
             onClick={() => setActiveTab('profile')}
             className={`flex flex-col items-center gap-1 transition-all ${
